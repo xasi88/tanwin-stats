@@ -264,6 +264,8 @@ async function load(period, c) {
     vlPhrases: vl ? stat({ ...VL_PHRASES, ...cur }) : null,
     /* Каждый человек (браузер) отдельно: заходы и время. Отсюда рекорды и «сколько раз заходили». */
     people: stat({ dimensions: "ym:s:clientID", metrics: "ym:s:visits,ym:s:sumVisitDuration", sort: "-ym:s:visits", limit: 10000, ...cur }),
+    /* Самый свежий заход, который уже есть в Метрике. Метрика бывает получает данные на часы позже (Рамбургер, 2026-11-14). */
+    lastVisit: stat({ ids, date1: ymd(shiftDays(new Date(), -30)), date2: r.date2, dimensions: "ym:s:dateTime", metrics: "ym:s:visits", sort: "-ym:s:dateTime", limit: 1 }),
   };
   const keys = Object.keys(jobs);
   const settled = await Promise.allSettled(keys.map((k) => jobs[k]));
@@ -293,6 +295,7 @@ async function load(period, c) {
     }
     out[k] = t;
   }
+  out.lastVisit = out.lastVisit?.data?.[0]?.dimensions?.[0]?.name || null; // «2026-11-14 11:43:21», время счётчика
   if (out.people) { out.peopleSum = summarizePeople(out.people.data || []); delete out.people; }
   if (out.catParams || out.catModels) {
     out.cat = summarizeCatalog(out.catParams, out.catModels, out.catModelUsers);
@@ -512,6 +515,19 @@ function tile({ label, value, unit = "", sub = "", c = null, was = "", what, why
 }
 
 let shown = null; // данные, которые сейчас на экране
+/* До какого времени у Метрики есть данные. Показываем, когда последний заход был больше часа назад:
+   так пустое место после этого времени не выглядит как ноль заказов. */
+function lastVisitCard(d) {
+  const s = d.lastVisit;
+  if (!s) return "";
+  const seen = new Date(s.replace(" ", "T")), now = new Date(clock(new Date(d.at)).replace(" ", "T"));
+  if (!(now - seen > 3600e3)) return "";
+  const days = Math.round((new Date(s.slice(0, 10)) - new Date(ymd(new Date(d.at)))) / 864e5);
+  const day = days === 0 ? "сегодня" : days === -1 ? "вчера" : seen.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  return `<section class="card lag"><p class="note"><b>Последний заход в Метрике: ${day} в ${s.slice(11, 16)}.</b>
+    Если после этого люди заходили, а цифр нет, Метрика ещё не получила их данные. Они придут позже, иногда через несколько часов, и цифры сами обновятся.</p></section>`;
+}
+
 function render(d) {
   shown = d;
   tagN = 0;
@@ -523,7 +539,7 @@ function render(d) {
   const back = Math.max(0, (users || 0) - (newUsers || 0));
   const has = prev.length > 0;
 
-  const html = [verdictCard(d), tapeLine(d), tag("Цифры")];
+  const html = [verdictCard(d), tapeLine(d), lastVisitCard(d), tag("Цифры")];
   html.push(`<section class="tiles">
     ${tile({ label: "Люди", value: num(users), c: has && change(users, prev[0]), was: `было ${num(prev[0])}`, sub: `новых ${num(newUsers)}, вернулись ${num(back)}`,
       what: `Сколько разных людей открыли ${nm}. Каждый считается один раз, даже если заходил много раз.`, why: "главная цифра роста." })}
