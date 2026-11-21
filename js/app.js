@@ -516,15 +516,25 @@ function tile({ label, value, unit = "", sub = "", c = null, was = "", what, why
 
 let shown = null; // данные, которые сейчас на экране
 /* До какого времени у Метрики есть данные. Показываем, когда последний заход был больше часа назад:
-   так пустое место после этого времени не выглядит как ноль заказов. */
+   так пустое место после этого времени не выглядит как ноль заказов.
+   До 12 часов это может быть опоздание Метрики (Рамбургер, 2026-11-14: около 7 часов). Дольше: заходов просто не было,
+   страница при этом свежая (2026-11-21: портфолио без заходов с 16.11 выглядело как «Метрика не обновляется»). */
+const LAG_MAX = 12 * 3600e3;
 function lastVisitCard(d) {
   const s = d.lastVisit;
-  if (!s) return "";
+  const asked = new Date(d.at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const own = "Твои заходы Метрика не считает: так настроен счётчик.";
+  if (d.errors?.lastVisit) return ""; // Метрика не ответила на этот вопрос: ничего не утверждаем
+  if (!s) return `<section class="card lag"><p class="note"><b>За 30 дней заходов не было.</b>
+    Страница спросила Метрику в ${asked}, ответ свежий. ${own}</p></section>`;
   const seen = new Date(s.replace(" ", "T")), now = new Date(clock(new Date(d.at)).replace(" ", "T"));
   if (!(now - seen > 3600e3)) return "";
   const days = Math.round((new Date(s.slice(0, 10)) - new Date(ymd(new Date(d.at)))) / 864e5);
   const day = days === 0 ? "сегодня" : days === -1 ? "вчера" : seen.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
-  return `<section class="card lag"><p class="note"><b>Последний заход в Метрике: ${day} в ${s.slice(11, 16)}.</b>
+  const head = `<b>Последний заход в Метрике: ${day} в ${s.slice(11, 16)}.</b>`;
+  if (now - seen > LAG_MAX) return `<section class="card lag"><p class="note">${head}
+    После этого на сайт никто не заходил. Это не сбой: страница спросила Метрику в ${asked}, ответ свежий. ${own}</p></section>`;
+  return `<section class="card lag"><p class="note">${head}
     Если после этого люди заходили, а цифр нет, Метрика ещё не получила их данные. Они придут позже, иногда через несколько часов, и цифры сами обновятся.</p></section>`;
 }
 
