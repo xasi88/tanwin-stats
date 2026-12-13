@@ -582,6 +582,7 @@ function render(d) {
       html.push(tag("Гости"), cols(rbPathCard(d, users), rbContactCard(d)));
       html.push(tag("Блюда"), cols(rbOrderedCard(d), rbAddedCard(d)));
       html.push(tag("Поиск"), cols(rbSearchCard(d), rbSectionsCard(d)));
+      html.push(tag("Игра"), rbGameCard(d));
     }
     if (isVL(d)) {
       html.push(tag("Доска"), vlTiles(d));
@@ -1077,7 +1078,7 @@ function catSectionsCard(d) {
 const RB_PARAMS = { dimensions: "ym:s:paramsLevel1,ym:s:paramsLevel2,ym:s:paramsLevel3,ym:s:paramsLevel4", metrics: "ym:s:visits,ym:s:users", sort: "-ym:s:visits", limit: 5000 };
 const RB_STEPS = { dimensions: "ym:s:paramsLevel1", metrics: "ym:s:users,ym:s:visits", limit: 50 };
 const RB_GROUPS = { "Заказ в WhatsApp": "order", "Добавили в корзину": "added", "Открыли блюдо": "opened", "Раздел меню": "section", "Поиск в меню": "search",
-  "Получение": "mode", "Сумма заказа": "sum", "Связь с кафе": "contact", "Как открыли": "launch" };
+  "Получение": "mode", "Сумма заказа": "sum", "Связь с кафе": "contact", "Как открыли": "launch", "Игра «Башня»": "game" };
 function summarizeRb(params, steps, stepsPrev) {
   const rb = { steps: {}, prev: stepsPrev ? {} : null };
   for (const k of Object.values(RB_GROUPS)) rb[k] = [];
@@ -1200,6 +1201,20 @@ function rbContactCard(d) {
   return `<section class="card"><div class="card-head"><div><h2>${title}</h2>
     <p class="lead">Звонки, Instagram, WhatsApp без заказа и значок меню на телефоне. Число: в скольких заходах. Зачем: видно, как ещё гости выходят на кафе.</p></div></div>
     <div class="bars">${rows.map((x) => barRow({ name: x.a, value: x.visits, base: rows[0].visits, note: people(x.users) })).join("")}</div></section>`;
+}
+
+/* Игра «Башня» в меню (с версии меню 1.16.0): открыли, сыграли (сколько слоёв), вызвали друга. */
+function rbGameCard(d) {
+  const title = "Игра «Башня»";
+  if (!d.rb) return rbWait(d, title);
+  // В памяти браузера может лежать сводка без игры: её собрала прошлая версия страницы
+  const order = ["Открыли игру", "Сыграли", "Вызвали друга"];
+  const rows = [...(d.rb.game || [])].sort((a, b) => order.indexOf(a.a) - order.indexOf(b.a) || String(a.b).localeCompare(String(b.b), "ru"));
+  if (!rows.length) return emptyCard(title, "За этот период в игру ещё не играли.");
+  const base = Math.max(...rows.map((x) => x.visits));
+  return `<section class="card"><div class="card-head"><div><h2>${title}</h2>
+    <p class="lead">Сколько раз игру открыли, какой высоты бургеры собрали, звали ли друзей. Число: в скольких заходах. Две партии за один заход могут попасть в две строки. Зачем: видно, стоит ли делать таблицу и призы.</p></div></div>
+    <div class="bars">${rows.map((x) => barRow({ name: x.b ? `${x.a}: ${x.b.toLowerCase()}` : x.a, value: x.visits, base, note: people(x.users) })).join("")}</div></section>`;
 }
 
 /* ---------- Доска «Услуги Валарга» ----------
